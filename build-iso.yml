@@ -1,0 +1,36 @@
+name: Build SunsetOS ISO
+on:
+  workflow_dispatch: {}
+jobs:
+  iso:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack the project
+        run: |
+          mkdir work
+          unzip -q sunsetos-iso-build.zip -d work
+      - name: Build the ISO inside Debian trixie
+        run: |
+          docker run --rm --privileged -v "$PWD/work":/work -w /work/live-build debian:trixie bash -c '
+            set -eo pipefail
+            apt-get update
+            apt-get install -y live-build debootstrap squashfs-tools xorriso mtools dosfstools ca-certificates \
+              syslinux syslinux-common isolinux grub-pc-bin grub-efi-amd64-bin
+            chmod +x auto/config config/hooks/*/*.chroot
+            lb clean --purge || true
+            lb config
+            lb build 2>&1 | tee /work/build-log.txt'
+      - name: Keep the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: work/build-log.txt
+          if-no-files-found: ignore
+      - name: Keep the ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: sunsetos-iso
+          path: work/live-build/*.iso
